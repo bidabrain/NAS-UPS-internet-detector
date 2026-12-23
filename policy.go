@@ -11,12 +11,13 @@ import (
 )
 
 type Config struct {
+	GatewayMethod                                           string
 	Normal, Fast, Failures, Recovery, Delay, Timeout, Grace int
 	Mode, Targets, Gateway, LAN, Devices, Webhook           string
 	Auto, Dry, Watch                                        bool
 }
 
-var defaults = Config{Normal: 300, Fast: 10, Failures: 3, Recovery: 2, Delay: 60, Timeout: 3, Grace: 120, Mode: "both", Targets: "223.5.5.5\n119.29.29.29\n1.1.1.1", Dry: true, Watch: true}
+var defaults = Config{GatewayMethod: "auto", Normal: 300, Fast: 10, Failures: 3, Recovery: 2, Delay: 60, Timeout: 3, Grace: 120, Mode: "both", Targets: "223.5.5.5\n119.29.29.29\n1.1.1.1", Dry: true, Watch: true}
 
 func validURL(s string) bool {
 	u, e := url.Parse(s)
@@ -36,6 +37,11 @@ func (c Config) validate() error {
 	case "both", "internet", "gateway", "any":
 	default:
 		return errors.New("未知检测策略")
+	}
+	switch c.GatewayMethod {
+	case "", "auto", "ping", "arp":
+	default:
+		return errors.New("未知网关检测方式")
 	}
 	if c.Gateway != "" && !ipv4(c.Gateway) {
 		return errors.New("网关需要 IPv4 地址")

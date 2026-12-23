@@ -246,6 +246,7 @@ async function action(op: string, payload = {}) {
                       <th>接口</th>
                       <th>类型</th>
                       <th>目标</th>
+                      <th>检测方式</th>
                       <th>响应</th>
                     </tr>
                   </thead>
@@ -254,10 +255,12 @@ async function action(op: string, payload = {}) {
                       <td>{{ r.Device }}</td>
                       <td>{{ r.Group }}</td>
                       <td>{{ r.Target }}</td>
+                      <td>{{ r.Method }}</td>
                       <td>
                         <em :class="{ bad: !r.OK }">{{
                           r.Error ? "探测错误" : r.OK ? r.MS + " ms" : "不可达"
                         }}</em>
+                        <div v-if="r.Detail" style="white-space:normal;font-size:13px;color:var(--muted)">{{ r.Detail }}</div>
                       </td>
                     </tr>
                   </tbody>
@@ -286,6 +289,14 @@ async function action(op: string, payload = {}) {
             <label
               >网关 IPv4（留空按接口自动读取）<input v-model.trim="c.Gateway"
             /></label>
+            <label>网关检测方式
+              <select v-model="c.GatewayMethod">
+                <option value="auto">自动（Ping + ARP）</option>
+                <option value="ping">仅 Ping</option>
+                <option value="arp">仅 ARP</option>
+              </select>
+            </label>
+            <p>自动模式同时发送 Ping 和主动 ARP 请求，任一收到响应就判定网关在线。ARP 仅适用于同一二层网络内的 IPv4 网关。</p>
             <label
               >公网目标<textarea rows="5" v-model="c.Targets"></textarea>
             </label>

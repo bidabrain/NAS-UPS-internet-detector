@@ -21,6 +21,7 @@ type Port struct {
 	Up, Selected      bool
 }
 type Result struct {
+	Method, Detail        string
 	Device, Group, Target string
 	OK, Error             bool
 	MS                    int64
@@ -71,6 +72,19 @@ func ports(c Config) ([]Port, bool) {
 	return out, true
 }
 func probe(ctx context.Context, r Result, timeout int) Result {
+	if r.Group == "网关" {
+		return gatewayProbe(ctx, r, timeout)
+	}
+	switch {
+	case ipv4(r.Target):
+		r.Method = "Ping"
+	case strings.HasPrefix(r.Target, "dns:"):
+		r.Method = "DNS"
+	case validURL(r.Target):
+		r.Method = strings.ToUpper(strings.SplitN(r.Target, ":", 2)[0])
+	default:
+		r.Method = "TCP"
+	}
 	start := time.Now()
 	ok, invalid := check(ctx, r.Device, r.Target, timeout)
 	r.OK = ok
@@ -182,7 +196,7 @@ func scan(c Config) Report {
 		connected = true
 		for group, targets := range map[string]string{"公网": c.Targets, "网关": p.Gateway, "局域网": c.LAN} {
 			for _, t := range strings.Fields(targets) {
-				rep.Results = append(rep.Results, Result{Device: p.Name, Group: group, Target: t})
+				rep.Results = append(rep.Results, Result{Device: p.Name, Group: group, Target: t, Method: c.GatewayMethod})
 			}
 		}
 	}

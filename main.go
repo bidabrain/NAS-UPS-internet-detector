@@ -269,6 +269,9 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		return
 	case "save":
 		c := in.Config
+		if c.GatewayMethod == "" {
+			c.GatewayMethod = "auto"
+		}
 		if err := c.validate(); err != nil {
 			fail(400, err.Error())
 			return

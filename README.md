@@ -29,9 +29,23 @@ docker compose logs ups-net-guard
 
 公网及局域网目标以空白分隔，格式示例为 `223.5.5.5`（Ping）、`1.1.1.1:443`（TCP）、`https://example.com`（HTTP 状态码低于 500 视为可达）和 `dns:119.29.29.29`（查询 example.com）。可在系统设置配置接收 JSON 的 Webhook，离线时通知排队，恢复后按顺序重试。
 
+## 网关检测
+
+自 v1.0.1 起，「网络检测」提供三种网关检测方式。升级时保留原数据目录和自定义端口，旧配置自动使用「自动」模式。
+
+| 方式 | 在线条件 |
+| --- | --- |
+| 自动（默认） | 同时发送 Ping 和主动 ARP 请求，任一种收到响应即可 |
+| 仅 Ping | 收到 ICMP 回应 |
+| 仅 ARP | 收到同一二层网络内 IPv4 网关的 ARP 应答 |
+
+概览会显示成功的检测方式、最快的成功响应时间和未成功的探测详情。自动模式下若 Ping 无响应但 ARP 成功，即使公网断开，默认综合策略也只记录互联网异常。仅互联网策略或任一不可达策略仍可能触发关机。
+
+ARP 使用现有的 `NET_RAW` 权限，无需特权模式，也不读取邻居缓存来判定在线。对于不支持 ARP 的接口，请选择「仅 Ping」并验证网关响应。
+
 ## Docker 镜像发布
 
-在「系统设置」查看运行版本、提交、构建时间和架构。「检查更新」由浏览器查询 GitHub Releases，不会自动更换容器。固定首个正式版可将 Compose 中的镜像改为 `ghcr.io/bidabrain/nas-ups-internet-detector:v1.0.0`。
+在「系统设置」查看运行版本、提交、构建时间和架构。「检查更新」由浏览器查询 GitHub Releases，不会自动更换容器。固定版本可将 Compose 中的镜像改为 `ghcr.io/bidabrain/nas-ups-internet-detector:v1.0.1`。
 
 [GitHub Actions](.github/workflows/docker.yml) 在代码推送到 `main` 时自动测试、构建并发布 Docker 镜像到 GitHub Container Registry（GHCR）。合并请求只构建验证。
 

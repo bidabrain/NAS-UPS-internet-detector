@@ -19,7 +19,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath \
     -ldflags="-s -w -X main.version=$VERSION -X main.revision=$REVISION -X main.built=$BUILT" -o /guard .
 
 FROM alpine:3.23
-RUN apk add --no-cache iproute2 iputils-ping ca-certificates tzdata && mkdir /data
+RUN apk add --no-cache iproute2 iputils-ping iputils-arping ca-certificates tzdata && mkdir /data
 COPY --from=build /guard /guard
 COPY --from=ui /app/dist /web
 EXPOSE 9527
