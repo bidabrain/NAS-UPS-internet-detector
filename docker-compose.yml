@@ -1,0 +1,20 @@
+services:
+  ups-net-guard:
+    image: ghcr.io/bidabrain/nas-ups-internet-detector:latest
+    build: .
+    restart: unless-stopped
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: Asia/Shanghai
+      WEB_PORT: "9527"
+    volumes:
+      - ./data:/data
+      - type: bind
+        source: /run/dbus/system_bus_socket
+        target: /run/dbus/system_bus_socket
+        read_only: true
+        bind:
+          create_host_path: false
