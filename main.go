@@ -15,10 +15,13 @@ import (
 	_ "modernc.org/sqlite"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
 )
+
+var version, revision, built = "dev", "local", "unknown"
 
 type Event struct {
 	Time    int64
@@ -253,7 +256,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		a.save("password", hash)
 		a.session = ""
 	case "state":
-		send(map[string]any{"config": a.config, "state": a.state, "report": a.report, "events": a.events, "now": time.Now().Unix()})
+		send(map[string]any{
+			"config": a.config, "state": a.state, "report": a.report, "events": a.events, "now": time.Now().Unix(),
+			"build": map[string]string{"version": version, "revision": revision, "built": built, "platform": runtime.GOOS + "/" + runtime.GOARCH},
+		})
 		return
 	case "power":
 		a.Unlock()

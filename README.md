@@ -31,6 +31,8 @@ docker compose logs ups-net-guard
 
 ## Docker 镜像发布
 
+在「系统设置」查看运行版本、提交、构建时间和架构。「检查更新」由浏览器查询 GitHub Releases，不会自动更换容器。固定首个正式版可将 Compose 中的镜像改为 `ghcr.io/bidabrain/nas-ups-internet-detector:v1.0.0`。
+
 [GitHub Actions](.github/workflows/docker.yml) 在代码推送到 `main` 时自动测试、构建并发布 Docker 镜像到 GitHub Container Registry（GHCR）。合并请求只构建验证。
 
 - 最新构建为 `ghcr.io/bidabrain/nas-ups-internet-detector:latest`

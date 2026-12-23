@@ -28,6 +28,19 @@ const page = ref(0),
   power = ref("尚未检查"),
   offline = ref(false);
 const token = ref(sessionStorage.token || "");
+const releases = "https://github.com/bidabrain/NAS-UPS-internet-detector/releases";
+const latest = ref("");
+async function checkUpdate() {
+  latest.value = "正在查询…";
+  try {
+    const res = await fetch("https://api.github.com/repos/bidabrain/NAS-UPS-internet-detector/releases/latest", {signal: AbortSignal.timeout(8000)});
+    if (!res.ok) throw new Error();
+    const tag = (await res.json()).tag_name;
+    latest.value = tag === data.value.build.version ? "已是最新正式版" : "最新正式版 " + tag;
+  } catch {
+    latest.value = "查询失败，请查看发布记录";
+  }
+}
 const s = computed(() => data.value?.state);
 const eta = computed(
   () => c.value.Normal + (c.value.Failures - 1) * c.value.Fast + c.value.Delay,
@@ -331,6 +344,17 @@ async function action(op: string, payload = {}) {
             </div>
           </section>
           <section class="panel" v-if="page === 5">
+            <h2>系统信息</h2>
+            <p>当前版本　{{ data.build.version }}</p>
+            <p>提交版本　{{ data.build.revision.slice(0, 7) }}</p>
+            <p>构建时间　{{ data.build.built === 'unknown' ? '—' : new Date(data.build.built).toLocaleString('zh-CN') }}</p>
+            <p>系统架构　{{ data.build.platform }}</p>
+            <div class="tools">
+              <button @click="checkUpdate">检查更新</button>
+              <a :href="releases" target="_blank" rel="noopener noreferrer" style="color:var(--green)">查看更新日志</a>
+              {{ latest }}
+            </div>
+            <hr />
             <h2>管理员密码</h2>
             <input
               type="password"
@@ -363,6 +387,7 @@ async function action(op: string, payload = {}) {
               撤销修改
             </button>
           </div>
+          <footer>UPS-Net-Guard · {{ data.build.version }}</footer>
         </template>
       </main>
     </div></n-config-provider

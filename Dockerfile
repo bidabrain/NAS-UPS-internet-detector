@@ -12,7 +12,11 @@ RUN go mod download
 COPY *.go ./
 RUN go test ./...
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /guard .
+ARG VERSION=dev
+ARG REVISION=local
+ARG BUILT=unknown
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags="-s -w -X main.version=$VERSION -X main.revision=$REVISION -X main.built=$BUILT" -o /guard .
 
 FROM alpine:3.23
 RUN apk add --no-cache iproute2 iputils-ping ca-certificates tzdata && mkdir /data
