@@ -105,7 +105,7 @@ func (a *App) notifications() {
 		}
 	}
 }
-func power(off bool) string {
+func power(off bool, schedule Schedule) string {
 	conn, e := dbus.ConnectSystemBus()
 	if e != nil {
 		return e.Error()
@@ -120,6 +120,9 @@ func power(off bool) string {
 		return e.Error()
 	}
 	if off && answer == "yes" {
+		if schedule.active(time.Now()) {
+			return ignored
+		}
 		if e = obj.CallWithContext(ctx, prefix+"PowerOff", 0, false).Err; e != nil {
 			return e.Error()
 		}
@@ -137,14 +140,49 @@ func (a *App) loop() {
 	for {
 		a.Lock()
 		c, v := a.config, a.version
+		start := time.Now()
+		boundary := c.boundary(start)
+		if c.active(start) {
+			a.enterIgnore()
+			a.Unlock()
+			timer := time.NewTimer(time.Until(boundary))
+			select {
+			case <-timer.C:
+			case <-a.wake:
+				timer.Stop()
+			}
+			continue
+		}
+		if a.state.Status == ignored {
+			a.event("每日忽略时段结束，重新检测")
+			a.state.Status = "重新检测"
+		}
+		// A stopped container may have missed the entire scheduled window.
+		if c.IgnoreEnabled && a.state.Bad > 0 && !c.boundary(time.Unix(a.state.Last, 0)).After(start) {
+			a.state.clear()
+		}
 		a.Unlock()
-		rep := scan(c)
+		ctx := context.Background()
+		var cancel context.CancelFunc
+		if !boundary.IsZero() {
+			ctx, cancel = context.WithDeadline(ctx, boundary)
+		}
+		rep := scan(ctx, c)
+		if cancel != nil {
+			cancel()
+		}
 		a.Lock()
 		if v != a.version {
 			a.Unlock()
 			continue
 		}
-		now := time.Now().Unix()
+		current := time.Now()
+		if c.active(current) || !boundary.IsZero() && !current.Before(boundary) {
+			a.enterIgnore()
+			a.Unlock()
+			continue
+		}
+		now := current.Unix()
 		if a.report.Ports != nil && fmt.Sprint(a.report.Ports) != fmt.Sprint(rep.Ports) {
 			a.event("网络接口或路由发生变化")
 		}
@@ -156,7 +194,12 @@ func (a *App) loop() {
 		} else if a.state.step(c, rep.Verdict, now) {
 			a.save("state", a.state)
 			a.event("最终复查仍异常，准备请求关机")
-			result := power(true)
+			result := power(true, c.Schedule)
+			if result == ignored || c.active(time.Now()) {
+				a.enterIgnore()
+				a.Unlock()
+				continue
+			}
 			if result != "已提交关机请求" {
 				a.state.Done = false
 				a.state.Deadline = now + 30
@@ -178,6 +221,9 @@ func (a *App) loop() {
 			wait = min(wait, time.Duration(a.state.Pause-now)*time.Second)
 		}
 		pending := a.state.Bad > 0
+		if !boundary.IsZero() {
+			wait = min(wait, time.Until(boundary))
+		}
 		a.Unlock()
 		timer := time.NewTimer(wait)
 	waiting:
@@ -256,19 +302,24 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		a.save("password", hash)
 		a.session = ""
 	case "state":
+		now := time.Now()
 		send(map[string]any{
+			"ignoring": a.config.active(now), "clock": now.Format("15:04:05 MST -07:00"), "zone": now.Location().String(),
 			"config": a.config, "state": a.state, "report": a.report, "events": a.events, "now": time.Now().Unix(),
 			"build": map[string]string{"version": version, "revision": revision, "built": built, "platform": runtime.GOOS + "/" + runtime.GOARCH},
 		})
 		return
 	case "power":
 		a.Unlock()
-		answer := power(false)
+		answer := power(false, Schedule{})
 		a.Lock()
 		send(answer)
 		return
 	case "save":
 		c := in.Config
+		if !c.IgnoreEnabled && (c.IgnoreStart == "" || c.IgnoreEnd == "") {
+			c.Schedule = suggestedSchedule
+		}
 		if c.GatewayMethod == "" {
 			c.GatewayMethod = "auto"
 		}
@@ -277,7 +328,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if c.Auto && !c.Dry {
-			if power(false) != "yes" {
+			if power(false, Schedule{}) != "yes" {
 				fail(400, "未获得关机授权，保留原配置")
 				return
 			}
@@ -285,11 +336,18 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		if c.Webhook != a.config.Webhook {
 			a.db.Exec("DELETE FROM queue")
 		}
+		previous := a.config
+		previous.Schedule = c.Schedule
 		a.config = c
 		a.save("config", c)
-		a.state.clear()
-		a.state.Armed = false
-		a.state.Status = "等待首次联网"
+		if previous != c {
+			a.state.clear()
+			a.state.Armed = false
+			a.state.Status = "等待首次联网"
+		}
+		if c.active(time.Now()) {
+			a.enterIgnore()
+		}
 		a.event("检测配置已保存")
 	case "pause":
 		if in.Minutes < 0 || in.Minutes > 1440 {
@@ -300,6 +358,10 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) {
 		a.state.clear()
 		a.event(fmt.Sprintf("维护暂停 %d 分钟", in.Minutes))
 	case "scan":
+		if a.config.active(time.Now()) {
+			fail(409, "每日忽略时段内暂停检测")
+			return
+		}
 		a.signal()
 		send(true)
 		return
@@ -364,7 +426,7 @@ func main() {
 	go monitorLinks(func() {
 		a.Lock()
 		defer a.Unlock()
-		if a.config.Watch {
+		if a.config.Watch && !a.config.active(time.Now()) {
 			a.signal()
 		}
 	})

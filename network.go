@@ -32,15 +32,15 @@ type Report struct {
 	Verdict string
 }
 
-func ports(c Config) ([]Port, bool) {
+func ports(ctx context.Context, c Config) ([]Port, bool) {
 	var a []struct {
 		Ifname string
 		Flags  []string
 		Addr   []struct{ Local string } `json:"addr_info"`
 	}
 	var routes []struct{ Dev, Gateway string }
-	x, e := exec.Command("ip", "-j", "addr").Output()
-	y, f := exec.Command("ip", "-j", "-4", "route", "show", "default").Output()
+	x, e := exec.CommandContext(ctx, "ip", "-j", "addr").Output()
+	y, f := exec.CommandContext(ctx, "ip", "-j", "-4", "route", "show", "default").Output()
 	if e != nil || f != nil || json.Unmarshal(x, &a) != nil || json.Unmarshal(y, &routes) != nil {
 		return nil, false
 	}
@@ -182,8 +182,8 @@ func classify(c Config, rs []Result) string {
 	}
 	return "ok"
 }
-func scan(c Config) Report {
-	ps, valid := ports(c)
+func scan(parent context.Context, c Config) Report {
+	ps, valid := ports(parent, c)
 	rep := Report{Ports: ps, Verdict: "unknown"}
 	if !valid {
 		return rep
@@ -207,7 +207,7 @@ func scan(c Config) Report {
 		}
 		return rep
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(c.Timeout)*time.Second)
+	ctx, cancel := context.WithTimeout(parent, time.Duration(c.Timeout)*time.Second)
 	defer cancel()
 	var wg sync.WaitGroup
 	for i, r := range rep.Results {

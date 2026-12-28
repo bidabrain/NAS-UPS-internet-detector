@@ -116,6 +116,10 @@ async function login() {
   }
 }
 async function save() {
+  if (c.value.IgnoreEnabled && (!c.value.IgnoreStart || !c.value.IgnoreEnd || c.value.IgnoreStart === c.value.IgnoreEnd)) {
+    notice.value = "请设置不同的开始和结束时间";
+    return;
+  }
   if (
     c.value.Auto &&
     !c.value.Dry &&
@@ -193,15 +197,16 @@ async function action(op: string, payload = {}) {
                 <small
                   >网络监控 ·
                   {{
-                    data.config.Auto && !data.config.Dry
+                    data.ignoring ? "自动关机已暂停" : data.config.Auto && !data.config.Dry
                       ? "真实关机已启用"
                       : "仅模拟"
                   }}</small
                 >
-                <h1>{{ s.Status || "正在检测" }}</h1>
+                <h1>{{ data.ignoring ? "每日忽略时段" : s.Status || "正在检测" }}</h1>
                 <p>上次检测　{{ date(s.Last) }}</p>
               </div>
-              <div v-if="s.Pause > data.now">暂停至 {{ date(s.Pause) }}</div>
+              <div v-if="data.ignoring">{{ data.config.IgnoreEnd }} 恢复探测 · {{ data.zone }}</div>
+              <div v-else-if="s.Pause > data.now">暂停至 {{ date(s.Pause) }}</div>
               <div v-else-if="s.Deadline">
                 剩余 {{ Math.max(0, s.Deadline - data.now) }} 秒 ·
                 {{ s.Good ? "恢复确认中" : "等待复查" }}
@@ -210,7 +215,8 @@ async function action(op: string, payload = {}) {
                 连续异常　{{ s.Bad }} / {{ data.config.Failures }}
               </div>
             </section>
-            <div class="tools">
+            <div v-if="data.ignoring" class="note">已停止网络探测并取消关机倒计时。可在「断电策略」修改每日忽略时段。</div>
+            <div v-else class="tools">
               <button class="primary" @click="action('scan')">立即检测</button>
               <button
                 v-for="m in [15, 30, 60]"
@@ -224,7 +230,7 @@ async function action(op: string, payload = {}) {
                 恢复监控
               </button>
             </div>
-            <section class="panel">
+            <section v-if="!data.ignoring" class="panel">
               <h2>网络出口</h2>
               <div class="ports">
                 <article v-for="p in data.report.Ports">
@@ -312,6 +318,18 @@ async function action(op: string, payload = {}) {
             </label>
           </section>
           <section v-if="page === 2" class="panel">
+            <h2>每日忽略时段</h2>
+            <label>每天定时停止探测和自动关机 <n-switch v-model:value="c.IgnoreEnabled" /></label>
+            <p>按容器时区 {{ data.zone }} 执行，当前时间 {{ data.clock }}。</p>
+            <template v-if="c.IgnoreEnabled">
+              <div class="grid">
+                <label>开始时间<input type="time" v-model="c.IgnoreStart" /></label>
+                <label>结束时间<input type="time" v-model="c.IgnoreEnd" /></label>
+              </div>
+              <p>每天 {{ c.IgnoreStart }} 停止探测，取消已有倒计时，{{ c.IgnoreStart > c.IgnoreEnd ? "次日" : "当天" }} {{ c.IgnoreEnd }} 重新检测。</p>
+              <div class="warn">此期间即使真的断电也不会自动关机。请尽量缩短忽略时段。</div>
+            </template>
+            <hr />
             <h2>异常判定</h2>
             <select v-model="c.Mode">
               <option value="both">互联网与网关同时不可达（推荐）</option>

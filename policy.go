@@ -11,13 +11,14 @@ import (
 )
 
 type Config struct {
+	Schedule
 	GatewayMethod                                           string
 	Normal, Fast, Failures, Recovery, Delay, Timeout, Grace int
 	Mode, Targets, Gateway, LAN, Devices, Webhook           string
 	Auto, Dry, Watch                                        bool
 }
 
-var defaults = Config{GatewayMethod: "auto", Normal: 300, Fast: 10, Failures: 3, Recovery: 2, Delay: 60, Timeout: 3, Grace: 120, Mode: "both", Targets: "223.5.5.5\n119.29.29.29\n1.1.1.1", Dry: true, Watch: true}
+var defaults = Config{Schedule: suggestedSchedule, GatewayMethod: "auto", Normal: 300, Fast: 10, Failures: 3, Recovery: 2, Delay: 60, Timeout: 3, Grace: 120, Mode: "both", Targets: "223.5.5.5\n119.29.29.29\n1.1.1.1", Dry: true, Watch: true}
 
 func validURL(s string) bool {
 	u, e := url.Parse(s)
@@ -25,6 +26,9 @@ func validURL(s string) bool {
 }
 func ipv4(s string) bool { return net.ParseIP(s).To4() != nil }
 func (c Config) validate() error {
+	if err := c.Schedule.validate(); err != nil {
+		return err
+	}
 	for _, v := range []int{c.Normal, c.Fast, c.Failures, c.Recovery, c.Delay, c.Timeout, c.Grace} {
 		if v < 1 || v > 86400 {
 			return errors.New("时间与次数必须在 1 至 86400 之间")
